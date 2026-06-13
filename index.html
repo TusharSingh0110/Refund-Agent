@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Customer Support Agent</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">🤖 AI Customer Support Agent</div>
+      <div class="tabs">
+        <button class="tab active">Customer Support View</button>
+      </div>
+    </header>
+
+    <div class="main">
+      <div class="chat-panel">
+        <div class="panel-header">Live Chat</div>
+        <div class="chat-area" id="chat-area">
+          <div class="msg bot">
+            <div class="bubble bot">Hi! I am the ShopEasy AI Assistant. How can I help you with your order today?</div>
+          </div>
+        </div>
+        <div class="input-area">
+          <input type="text" id="chat-input" placeholder="Type your message..." onkeydown="if(event.key==='Enter') sendMessage()" />
+          <button id="send-btn" onclick="sendMessage()">Send</button>
+        </div>
+      </div>
+
+      <div class="log-panel">
+        <div class="panel-header">Admin Dashboard: Real-Time Reasoning Log</div>
+        <div class="log-area" id="log-area">
+          <div style="color:var(--text-faint); text-align:center; margin-top:20px;">System logs will appear here.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let chatHistory = []; 
+
+    async function sendMessage() {
+      const input = document.getElementById("chat-input");
+      const text = input.value.trim();
+      if (!text) return;
+
+      // 1. Add user message to UI
+      appendMsg("user", text);
+      input.value = "";
+      document.getElementById("send-btn").disabled = true;
+
+      // 2. Show thinking state
+      const thinkingId = "think-" + Date.now();
+      appendMsg("bot", "Thinking...", "thinking", thinkingId);
+
+      try {
+        // 3. Send data to Python backend via API
+        const response = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: text, history: chatHistory })
+        });
+        
+        const data = await response.json();
+
+        // 4. Remove thinking bubble
+        document.getElementById(thinkingId).remove();
+
+        if (data.error) {
+          appendMsg("bot", "System Error: " + data.error, "thinking");
+        } else {
+          // Update local history
+          chatHistory = data.history;
+
+          // Render backend logs to Admin UI
+          data.logs.forEach(log => appendLog(log.title, log.content, log.type));
+
+          // Render final bot reply
+          appendMsg("bot", data.reply);
+        }
+
+      } catch (err) {
+        document.getElementById(thinkingId).remove();
+        appendMsg("bot", "Cannot connect to Python server.", "thinking");
+      }
+
+      document.getElementById("send-btn").disabled = false;
+      input.focus();
+    }
+
+    function appendMsg(role, text, extraClass = "", id = "") {
+      const area = document.getElementById("chat-area");
+      area.innerHTML += `
+        <div class="msg ${role}" ${id ? `id="${id}"` : ''}>
+          <div class="bubble ${role} ${extraClass}">${text}</div>
+        </div>`;
+      area.scrollTop = area.scrollHeight;
+    }
+
+    function appendLog(title, content, type) {
+      const area = document.getElementById("log-area");
+      // Remove placeholder if exists
+      if(area.innerHTML.includes("System logs will appear here")) area.innerHTML = "";
+      
+      area.innerHTML += `
+        <div class="log-entry ${type}">
+          <div class="log-title">${title}</div>
+          <div>${content}</div>
+        </div>`;
+      area.scrollTop = area.scrollHeight;
+    }
+  </script>
+</body>
+</html>
